@@ -1,6 +1,7 @@
 # PokerTrainer
 
-An Android app that shows a preflop starting-hand chart by position.
+An Android app that shows a preflop starting-hand chart by position, and trains you with more ranges, quizzes, math drills
+and a flop trainer.
 
 ## Install
 
@@ -19,6 +20,16 @@ Every push to `main` runs the tests and publishes a new release. The app reads `
 ## Build
 
 `./gradlew testDebugUnitTest assembleRelease` needs JDK 21 and the Android SDK.
+
+## Training data
+
+- First to act: the same hands as the chart on the first tab.
+- The small blind's split between raise and limp: a simplified split written for this app, in `Ranges.kt`.
+- Facing a raise: [Leakproof 6max-100bb-norake 1.0.0](https://github.com/a-hanamoto/leakproof-preflop-ranges),
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `tools/convert_ranges.py` keeps the answers to a raise and
+  counts all-ins as raises. HJ is called MP.
+- All-in or fold: calculated by `tools/push_fold.cpp`, which says how to run it.
+- Flop: rules of thumb, in `Drills.kt`.
 
 ## Signing key
 

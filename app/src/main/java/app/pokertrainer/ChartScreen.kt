@@ -24,7 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -98,6 +100,15 @@ fun FloatingChart(settings: Settings, maxWidth: Dp, maxHeight: Dp) {
 
 @Composable
 private fun Chart(side: Dp, settings: Settings) {
+    val positions = HandChart.cells.flatten().associate { it.hand to it.position }
+    HandGrid(side, settings) { hand ->
+        positions[hand].let { SolidColor(it?.color ?: Color.White) to (it?.label ?: "not on chart") }
+    }
+}
+
+/** All 169 starting hands. [look] gives a hand's fill and its spoken meaning. [marked] gets a thick border. */
+@Composable
+fun HandGrid(side: Dp, settings: Settings, marked: String? = null, look: (hand: String) -> Pair<Brush, String>) {
     val cellSize = side / HANDS_PER_SIDE
     // Sized from the cell, not the system font size, so that labels always fit.
     val fontSize = with(LocalDensity.current) { (cellSize * 0.37f * settings.labelScale).toSp() }
@@ -105,18 +116,18 @@ private fun Chart(side: Dp, settings: Settings) {
     Column(Modifier.testTag("chart").border(settings.gridWidth.dp, Color.Black)) {
         HandChart.cells.forEach { row ->
             Row {
-                row.forEach { cell ->
+                row.forEach { (hand) ->
+                    val (fill, meaning) = look(hand)
+                    val border = if (hand == marked) 3.dp else settings.gridWidth.dp / 2
                     Box(
                         Modifier
                             .size(cellSize)
-                            .background(cell.position?.color ?: Color.White)
-                            .border(settings.gridWidth.dp / 2, Color.Black)
-                            .clearAndSetSemantics {
-                                contentDescription = "${cell.hand}, ${cell.position?.label ?: "not on chart"}"
-                            },
+                            .background(fill)
+                            .border(border, Color.Black)
+                            .clearAndSetSemantics { contentDescription = "$hand, $meaning" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (settings.showLabels) Text(cell.hand, style = style, maxLines = 1, softWrap = false)
+                        if (settings.showLabels) Text(hand, style = style, maxLines = 1, softWrap = false)
                     }
                 }
             }

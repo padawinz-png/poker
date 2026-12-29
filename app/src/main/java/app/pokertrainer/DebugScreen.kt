@@ -102,6 +102,12 @@ fun DebugScreen(app: PokerApplication, onBack: () -> Unit) {
             OutlinedButton(onClick = app.settings::reset) { Text("Reset all settings") }
 
             HorizontalDivider()
+            Heading("Training")
+            Toggle("Mark the right answer in advance", app.progress.showAnswers, app.progress::showAnswers)
+            Text("Answers: ${app.progress.scores.values.sumOf { it.total }}, missed hands to repeat: ${app.progress.missed.size}")
+            OutlinedButton(onClick = app.progress::reset) { Text("Reset training progress") }
+
+            HorizontalDivider()
             Heading("Diagnostics")
             Diagnostics(app)
         }

@@ -3,11 +3,18 @@ package app.pokertrainer
 import android.graphics.Bitmap
 import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -76,5 +83,95 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Debug menu", substring = true).performClick()
         compose.onNodeWithText("Reset all settings").performScrollTo().performClick()
         assertEquals(Settings(), DebugSettings(app).current)
+    }
+
+    private val app get() = compose.activity.application as PokerApplication
+
+    private fun open(tab: String) = compose.onNode(hasText(tab) and isSelectable()
+        and hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))).performClick()
+
+    @Test fun `shows ranges by seat, against a raise and for all-ins`() {
+        open("Ranges")
+        compose.onNodeWithContentDescription("K9s, fold").assertExists()
+        compose.onNodeWithText("SB").performClick()
+        compose.onNodeWithContentDescription("54s, limp").assertExists()
+        save("ranges-small-blind")
+        compose.onNodeWithText("Facing a raise").performClick()
+        compose.onNodeWithText("You are BB. BTN raises to 2.5 big blinds and everyone else folds.").assertIsDisplayed()
+        save("ranges-facing-raise")
+        compose.onAllNodesWithText("MP").onFirst().performClick()
+        compose.onNodeWithText("You are MP. UTG raises to 2 big blinds and everyone else folds.").assertIsDisplayed()
+        compose.onNodeWithText("All-in").performClick()
+        compose.onNodeWithContentDescription("AA, all-in").assertExists()
+        save("ranges-all-in")
+        compose.onNodeWithText("Call an all-in from BB").performClick()
+        compose.onNodeWithContentDescription("AA, call").assertExists()
+    }
+
+    @Test fun `quiz marks answers and keeps score`() {
+        open("Quiz")
+        save("quiz-question")
+        val question = app.training.hand
+        compose.onNodeWithText(question.spot.options.first { !question.accepts(it) }.label).performClick()
+        compose.onNodeWithText("Not quite").assertExists()
+        assertEquals(setOf(question.key), Progress(app).missed)
+        assertEquals(Score(0, 1), Progress(app).score("FIRST_IN:${question.spot.seat}"))
+        save("quiz-answer")
+        open("Table")
+        open("Quiz")
+        compose.onNodeWithText("Not quite").assertExists()
+        compose.onNodeWithText("Next hand").performScrollTo().performClick()
+        compose.onNodeWithText("Not quite").assertDoesNotExist()
+        compose.onNodeWithText("Facing a raise").performScrollTo().performClick()
+        compose.onNodeWithText(app.training.hand.answer.label).performClick()
+        compose.onNodeWithText("Correct").assertExists()
+    }
+
+    @Test fun `math and flop drills explain the answer`() {
+        open("Math")
+        MathKind.entries.forEach { kind ->
+            compose.onNodeWithText(kind.label).performClick()
+            compose.onNodeWithText("${app.training.math.answer}%").performClick()
+            compose.onNodeWithText("Correct").assertExists()
+        }
+        save("math")
+        open("Flop")
+        compose.onNodeWithText(app.training.flop.answer.label).performClick()
+        compose.onNodeWithText("Correct").assertExists()
+        save("flop")
+        compose.onNodeWithText("Next flop").performClick()
+        compose.onNodeWithText("Correct").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w320dp-h480dp-xhdpi")
+    fun `training fits a small phone`() {
+        open("Quiz")
+        compose.onNodeWithText("Facing a raise").performClick()
+        listOf("Raise", "Call", "Fold").forEach { compose.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
+        save("quiz-small")
+        open("Flop")
+        FlopPlay.entries.forEach { compose.onNodeWithText(it.label).performScrollTo().assertIsDisplayed() }
+        save("flop-small")
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun `training fits landscape`() {
+        open("Ranges")
+        save("ranges-landscape")
+    }
+
+    @Test fun `debug menu shows answers and resets training`() {
+        app.progress.record("flop", true)
+        compose.onNodeWithContentDescription("Debug menu", substring = true).performClick()
+        compose.onNodeWithText("Mark the right answer in advance").performScrollTo().performClick()
+        save("debug-training")
+        compose.onNodeWithContentDescription("Back").performClick()
+        open("Flop")
+        compose.onNodeWithText("✓ ${app.training.flop.answer.label}").assertIsDisplayed()
+        open("Table")
+        compose.onNodeWithContentDescription("Debug menu", substring = true).performClick()
+        compose.onNodeWithText("Reset training progress").performScrollTo().performClick()
+        assertEquals(Score(), Progress(app).score("flop"))
+        assertEquals(false, Progress(app).showAnswers)
     }
 }

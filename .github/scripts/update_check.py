@@ -1,0 +1,96 @@
+"""Drives the app on a connected emulator: chart, debug menu, then an in-app update."""
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+
+PACKAGE = "app.pokertrainer"
+LATEST = "https://github.com/padawinz-png/poker/releases/latest/download/version.json"
+SHOTS = pathlib.Path("emulator")
+
+
+def adb(*args):
+    return subprocess.run(["adb", *args], capture_output=True, check=True, timeout=120).stdout
+
+
+def shot(name):
+    SHOTS.mkdir(exist_ok=True)
+    (SHOTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+
+
+def find(pattern):
+    """Returns the centre of the first element whose text or description matches."""
+    try:
+        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+        root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
+    except (subprocess.CalledProcessError, ET.ParseError):
+        return None  # The screen was still moving.
+    for node in root.iter("node"):
+        if any(re.fullmatch(pattern, node.get(key, "")) for key in ("text", "content-desc")):
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+            return str((x1 + x2) // 2), str((y1 + y2) // 2)
+    return None
+
+
+def wait(pattern, seconds=90):
+    end = time.time() + seconds
+    while time.time() < end:
+        if place := find(pattern):
+            return place
+        time.sleep(1)
+    shot("failed")
+    sys.exit(f"Did not see {pattern!r}")
+
+
+def tap(pattern):
+    adb("shell", "input", "tap", *wait(pattern))
+
+
+def installed():
+    return int(re.search(rb"versionCode=(\d+)", adb("shell", "dumpsys", "package", PACKAGE))[1])
+
+
+def latest():
+    try:
+        with urllib.request.urlopen(LATEST) as response:
+            return json.load(response)["versionCode"]
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise
+
+
+adb("install", "-r", sys.argv[1])
+adb("shell", "appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
+adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+wait("AA, UTG")
+shot("1-chart")
+tap("Debug menu.*")
+wait("Check for updates")
+target = latest()
+if target is None:
+    wait("No published build was found.")
+    shot("2-no-release")
+    print("::notice::Nothing is published yet, so the update itself was not tested.")
+    sys.exit()
+
+wait("Update available: .*")
+shot("2-update-available")
+tap("Update now")
+tap("(?i)update")
+end = time.time() + 90
+while installed() == 1 and time.time() < end:
+    time.sleep(1)
+shot("3-installed")
+assert installed() >= target, f"Still on build {installed()}, expected {target}"
+
+adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+tap("Debug menu.*")
+wait("You have the latest version")
+shot("4-up-to-date")
+print(f"Updated from build 1 to build {installed()}")

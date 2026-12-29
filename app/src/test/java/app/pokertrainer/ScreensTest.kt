@@ -1,6 +1,7 @@
 package app.pokertrainer
 
 import android.graphics.Bitmap
+import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -50,6 +51,14 @@ class ScreensTest {
         listOf("AA, UTG", "22, CO").forEach { compose.onNodeWithContentDescription(it).assertIsDisplayed() }
         compose.onNodeWithText("SB").assertIsDisplayed()
         save("chart-landscape")
+    }
+
+    @Test fun `marks the debug button when an update is available`() {
+        compose.activity.runOnUiThread {
+            compose.activity.setContent { ChartScreen(Settings(), updateAvailable = true, onOpenDebug = {}) }
+        }
+        compose.onNodeWithContentDescription("Debug menu, update available").assertIsDisplayed()
+        save("chart-update-available")
     }
 
     @Test fun `debug settings change the chart and can be reset`() {

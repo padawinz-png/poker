@@ -46,6 +46,21 @@ class TrainingTest {
         assertEquals(5.6, VsRaise.spot("BTN", Position.CO).percent(Play.CALL), 0.05)
     }
 
+    @Test fun `positions follow the dealer button`() {
+        fun names(seats: Int, dealer: Int) = PokerTable(seats, 0, dealer).let { t -> List(seats) { t.name(t.position(it)) } }
+        assertEquals(listOf("BTN", "SB", "BB", "UTG", "MP", "CO"), names(6, 0))
+        assertEquals(listOf("BB", "UTG", "MP", "CO", "BTN", "SB"), names(6, 4))
+        assertEquals(listOf("BTN", "SB", "BB", "UTG", "UTG1", "UTG2", "LJ", "HJ", "CO"), names(9, 0))
+        assertEquals(listOf("BTN", "SB", "BB"), names(3, 0))
+        assertEquals(listOf("BB", "SB"), names(2, 1))
+        PokerTable.SEATS.forEach { seats ->
+            assertEquals((0 until seats).toSet(), List(seats) { PokerTable(seats, 0, 1).position(it) }.toSet())
+        }
+        assertEquals("UTG", PushFold.seat(8))
+        assertEquals("SB", PushFold.seat(1))
+        assertEquals("You are BB. SB raises to 3 big blinds and everyone else folds.", VsRaise.spot("BB", Position.SB).situation)
+    }
+
     @Test fun `accepts every play a hand often takes`() {
         val mix = mapOf(Play.RAISE to 0.75, Play.CALL to 0.25)
         val spot = Spot(SpotKind.VS_RAISE, "test", "BB", "", listOf(Play.RAISE, Play.CALL, Play.FOLD), List(169) { mix })

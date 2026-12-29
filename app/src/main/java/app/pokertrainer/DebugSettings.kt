@@ -22,6 +22,7 @@ data class Settings(
     val checkOnStart: Boolean = true,
     val overlayScale: Float = 0.9f,
     val overlayOpacity: Float = 1f,
+    val table: PokerTable = PokerTable(seats = 6, me = 0, dealer = 0),
 )
 
 /** The debug menu's settings, saved on the device. */
@@ -46,6 +47,9 @@ class DebugSettings(context: Context) {
                 putBoolean("checkOnStart", checkOnStart)
                 putFloat("overlayScale", overlayScale)
                 putFloat("overlayOpacity", overlayOpacity)
+                putInt("tableSeats", table.seats)
+                putInt("tableMe", table.me)
+                putInt("tableDealer", table.dealer)
             }
         }
     }
@@ -65,6 +69,9 @@ class DebugSettings(context: Context) {
             checkOnStart = prefs.getBoolean("checkOnStart", checkOnStart),
             overlayScale = prefs.getFloat("overlayScale", overlayScale),
             overlayOpacity = prefs.getFloat("overlayOpacity", overlayOpacity),
+            table = PokerTable(
+                prefs.getInt("tableSeats", table.seats), prefs.getInt("tableMe", table.me), prefs.getInt("tableDealer", table.dealer),
+            ),
         )
     }
 }

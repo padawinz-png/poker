@@ -99,7 +99,7 @@ fun PokerTrainer(app: PokerApplication) {
                     updateAvailable = (app.updater.state as? UpdateState.Ready)?.isNewer == true,
                     onOpenDebug = { showDebug = true },
                 )
-                Tab.RANGES -> RangesScreen(app.settings.current)
+                Tab.RANGES -> RangesScreen(app.settings)
                 Tab.QUIZ -> QuizScreen(app)
                 Tab.MATH -> MathScreen(app)
                 Tab.FLOP -> FlopScreen(app)

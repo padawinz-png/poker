@@ -12,6 +12,8 @@ class PokerApplication : Application() {
     /** Outlives the activity, so rotating the phone does not stop a download. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val settings by lazy { DebugSettings(this) }
+    val progress by lazy { Progress(this) }
+    val training by lazy { Training(progress) }
     val updater by lazy { Updater(this) }
     val crashFile by lazy { File(filesDir, "last_crash.txt") }
 

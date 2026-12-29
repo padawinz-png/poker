@@ -51,7 +51,8 @@ def wait(what, check, seconds=60):
             return result
         time.sleep(1)
     shot("failed")
-    print(adb("shell", "dumpsys", "window", "windows").decode()[:20000])
+    dump = adb("shell", "dumpsys", "window", "windows").decode()
+    print("\n".join(block for block in re.split(r"\n(?=  Window #)", dump) if "Hand chart" in block))
     sys.exit(f"Failed: {what}")
 
 
@@ -79,9 +80,10 @@ wait("+ button", button)
 assert not chart(), "The chart is open before + was tapped"
 shot("1-on")
 
-adb("shell", "am", "start", "-W", "-a", "android.settings.SETTINGS")
+# Not over Android's Settings, which hides every overlay.
+adb("shell", "input", "keyevent", "KEYCODE_HOME")
 time.sleep(2)
-tap(wait("+ button over another app", button))
+tap(wait("+ button over the home screen", button))
 before = wait("Open chart", chart)
 time.sleep(1)
 shot("2-open")
@@ -91,6 +93,7 @@ adb("shell", "input", "swipe", str(x), str(y), str(x), str(y + 300), "500")
 wait("Moved chart", lambda: (place := chart()) and place[1] > before[1] + 100 and place)
 shot("3-moved")
 
+open_app()  # The home screen does not turn.
 adb("shell", "cmd", "window", "user-rotation", "lock", "1")
 
 

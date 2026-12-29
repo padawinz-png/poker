@@ -54,7 +54,9 @@ class OverlayTest {
         compose.waitForIdle()
         assertEquals("Hide hand chart", button.contentDescription)
         assertEquals(View.VISIBLE, chart.visibility)
-        assertTrue(chart.width > 0 && chart.height > chart.width)
+        val screenWidth = app.resources.displayMetrics.widthPixels
+        assertEquals("The whole chart fits in its window", screenWidth * 0.9f, chart.width.toFloat(), 20f)
+        assertEquals("Chart and legend", chart.width * 14f / 13, chart.height.toFloat(), 20f)
 
         button.performClick()
         assertEquals(View.GONE, chart.visibility)

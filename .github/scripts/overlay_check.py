@@ -1,5 +1,6 @@
 """Turns the floating chart on in a connected emulator, then opens, moves and closes it over the home screen."""
 import base64
+import os
 import pathlib
 import re
 import subprocess
@@ -18,7 +19,9 @@ def shot(name):
     SHOTS.mkdir(exist_ok=True)
     png = adb("exec-out", "screencap", "-p")
     (SHOTS / f"overlay-{name}.png").write_bytes(png)
-    print(f"::group::SHOT {name}\n{base64.b64encode(png).decode()}\n::endgroup::", flush=True)  # TEMPORARY
+    if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
+        # Also in the log, for reviewers who cannot download the artifact.
+        print(f"::group::SHOT {name}\n{base64.b64encode(png).decode()}\n::endgroup::", flush=True)
 
 
 def window(name):
@@ -68,6 +71,11 @@ def button():
     return window("Hand chart button")
 
 
+def home_screen():
+    focus = re.search(r"mCurrentFocus=.*", adb("shell", "dumpsys", "window").decode())
+    return focus and "auncher" in focus[0] and focus[0]
+
+
 def open_app():
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
 
@@ -81,10 +89,13 @@ assert not chart(), "The chart is open before + was tapped"
 shot("1-on")
 
 # Not over Android's Settings, which hides every overlay.
-adb("shell", "input", "keyevent", "KEYCODE_HOME")
+adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
+wait("Home screen", home_screen)
 time.sleep(2)
 tap(wait("+ button over the home screen", button))
 before = wait("Open chart", chart)
+width, height = before[2] - before[0], before[3] - before[1]
+assert abs(height - width * 14 / 13) < 20, f"The chart is cut off: {width} x {height}"
 time.sleep(1)
 shot("2-open")
 
@@ -102,7 +113,8 @@ def fits_landscape():
     return place and place[2] > 1080 and place[0] >= 0 and place[1] >= 0 and place[3] <= 1080 and place
 
 
-wait("Chart in landscape", fits_landscape)
+turned = wait("Chart in landscape", fits_landscape)
+wait("Button beside the chart", lambda: (place := button()) and place[0] >= turned[2] and place)
 time.sleep(2)
 shot("4-landscape")
 adb("shell", "cmd", "window", "user-rotation", "lock", "0")

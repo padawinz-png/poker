@@ -86,6 +86,15 @@ fun DebugScreen(app: PokerApplication, onBack: () -> Unit) {
             }
 
             HorizontalDivider()
+            Heading("Floating chart")
+            Scale("Floating chart size", "${(settings.overlayScale * 100).roundToInt()}%", settings.overlayScale, 0.4f..1f, 5) {
+                change { copy(overlayScale = it) }
+            }
+            Scale("Opacity", "${(settings.overlayOpacity * 100).roundToInt()}%", settings.overlayOpacity, 0.3f..1f, 6) {
+                change { copy(overlayOpacity = it) }
+            }
+
+            HorizontalDivider()
             Heading("Display")
             Choice("Theme", ThemeMode.entries, settings.theme, { it.label }) { change { copy(theme = it) } }
             Choice("Rotation", Rotation.entries, settings.rotation, { it.label }) { change { copy(rotation = it) } }
@@ -153,7 +162,7 @@ private fun Diagnostics(app: PokerApplication) {
         Text(crash?.lines()?.take(12)?.joinToString("\n") ?: "None recorded", style = MaterialTheme.typography.bodySmall)
     }
     OutlinedButton(onClick = {
-        val report = "$info\n${app.settings.current}\n\nLast crash: ${crash ?: "none"}"
+        val report = "$info\nFloating chart on: ${OverlayService.isOn}\n${app.settings.current}\n\nLast crash: ${crash ?: "none"}"
         context.getSystemService(Context.CLIPBOARD_SERVICE).let { it as ClipboardManager }
             .setPrimaryClip(ClipData.newPlainText("PokerTrainer debug info", report))
     }) { Text("Copy debug info") }

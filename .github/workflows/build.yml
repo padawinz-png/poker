@@ -46,7 +46,7 @@ jobs:
           BUILD: ${{ github.run_number }}
         run: .github/scripts/publish.sh
 
-  # Installs an old build on an emulator, opens the debug menu and updates to the latest release.
+  # On an emulator: checks the floating chart, then installs an old build, opens the debug menu and updates to the latest release.
   update-check:
     if: ${{ !cancelled() && needs.test.result == 'success' && needs.release.result != 'failure' }}
     needs: [test, release]
@@ -70,7 +70,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          script: python3 .github/scripts/update_check.py app/build/outputs/apk/release/app-release.apk
+          script: |
+            python3 .github/scripts/overlay_check.py app/build/outputs/apk/release/app-release.apk
+            python3 .github/scripts/update_check.py app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v7
         if: always()
         with:

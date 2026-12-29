@@ -23,14 +23,17 @@ def shot(name):
     (SHOTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
-def find(pattern):
-    """Returns the centre of the first element whose text or description matches."""
+def nodes():
     try:
         adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
-        root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
+        return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml")).iter("node"))
     except (subprocess.CalledProcessError, ET.ParseError):
-        return None  # The screen was still moving.
-    for node in root.iter("node"):
+        return []  # The screen was still moving.
+
+
+def find(pattern):
+    """Returns the centre of the first element whose text or description matches."""
+    for node in nodes():
         if any(re.fullmatch(pattern, node.get(key, "")) for key in ("text", "content-desc")):
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
             return str((x1 + x2) // 2), str((y1 + y2) // 2)
@@ -41,9 +44,12 @@ def wait(pattern, seconds=90):
     end = time.time() + seconds
     while time.time() < end:
         if place := find(pattern):
+            print(f"Saw {pattern!r}", flush=True)
             return place
         time.sleep(1)
     shot("failed")
+    seen = [node.get("text") or node.get("content-desc") for node in nodes()]
+    print("On screen:", [text for text in seen if text], flush=True)
     sys.exit(f"Did not see {pattern!r}")
 
 
@@ -79,6 +85,15 @@ if target is None:
     print("::notice::Nothing is published yet, so the update itself was not tested.")
     sys.exit()
 
+# The emulator's network can still be starting, so retry like a person would.
+for attempt in range(4):
+    wait("(?s)Update available: .*|The update failed.*")
+    failure = next((n.get("text") for n in nodes() if n.get("text", "").startswith("The update failed")), None)
+    if not failure:
+        break
+    print(f"Check {attempt + 1}: {failure}", flush=True)
+    time.sleep(5)
+    tap("Check for updates")
 wait("Update available: .*")
 shot("2-update-available")
 tap("Update now")
@@ -89,7 +104,8 @@ while installed() == 1 and time.time() < end:
 shot("3-installed")
 assert installed() >= target, f"Still on build {installed()}, expected {target}"
 
-adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+print(f"Installed build {installed()}", flush=True)
+tap("(?i)open")  # The system installer offers this when it is done.
 tap("Debug menu.*")
 wait("You have the latest version")
 shot("4-up-to-date")

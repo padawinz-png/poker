@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -29,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.app.ServiceCompat
 import androidx.lifecycle.Lifecycle
@@ -52,6 +52,9 @@ class OverlayService : Service(), SavedStateRegistryOwner {
     private var chart: FloatingWindow? = null
     private var button: FloatingWindow? = null
 
+    /** The space between the system bars, in pixels. */
+    private var screen by mutableStateOf(Point())
+
     override fun onBind(intent: Intent?) = null
 
     override fun onCreate() {
@@ -73,6 +76,13 @@ class OverlayService : Service(), SavedStateRegistryOwner {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        measureScreen()
+    }
+
+    /** Fits both windows to the screen as it is now. */
+    private fun measureScreen() {
+        if (button == null) return
+        screen = screenSize()
         chart?.place()
         button?.place()
     }
@@ -87,14 +97,22 @@ class OverlayService : Service(), SavedStateRegistryOwner {
     private fun showWindows() {
         val context = windowContext()
         windows = context.getSystemService(WindowManager::class.java)
+        screen = screenSize()
+        if (context !== this) {
+            // When the screen turns, this context can learn the new size later than the service does.
+            context.registerComponentCallbacks(object : ComponentCallbacks {
+                override fun onConfigurationChanged(newConfig: Configuration) = measureScreen()
+
+                @Deprecated("Deprecated in Java")
+                override fun onLowMemory() = Unit
+            })
+        }
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
 
         val chart = FloatingWindow(context, "Hand chart", across = 0.5f, down = 0.5f)
         val settings = (application as PokerApplication).settings
         chart.addView(ComposeView(context).apply {
             setContent {
-                LocalConfiguration.current // Measures the screen again after it turns.
-                val screen = screenSize()
                 with(LocalDensity.current) { FloatingChart(settings.current, screen.x.toDp(), screen.y.toDp()) }
             }
         })
@@ -132,7 +150,6 @@ class OverlayService : Service(), SavedStateRegistryOwner {
         return createDisplayContext(display).createWindowContext(WINDOW_TYPE, null)
     }
 
-    /** The space between the system bars, in pixels. */
     private fun screenSize(): Point {
         if (Build.VERSION.SDK_INT < 30) {
             @Suppress("DEPRECATION")
@@ -187,7 +204,7 @@ class OverlayService : Service(), SavedStateRegistryOwner {
         // Android tries wrapped windows at 320 dp wide first, which would cut off the chart.
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
-                MeasureSpec.makeMeasureSpec(screenSize().x, MeasureSpec.AT_MOST)
+                MeasureSpec.makeMeasureSpec(screen.x, MeasureSpec.AT_MOST)
             } else {
                 widthMeasureSpec
             }
@@ -196,12 +213,10 @@ class OverlayService : Service(), SavedStateRegistryOwner {
 
         fun place() {
             if (!isAttachedToWindow || width == 0) return
-            val screen = screenSize()
             moveTo((across * (screen.x - width)).roundToInt(), (down * (screen.y - height)).roundToInt())
         }
 
         private fun dragTo(x: Int, y: Int) {
-            val screen = screenSize()
             across = (x.toFloat() / maxOf(1, screen.x - width)).coerceIn(0f, 1f)
             down = (y.toFloat() / maxOf(1, screen.y - height)).coerceIn(0f, 1f)
             place()

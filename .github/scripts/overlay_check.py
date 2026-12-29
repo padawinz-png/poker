@@ -76,6 +76,11 @@ def home_screen():
     return focus and "auncher" in focus[0] and focus[0]
 
 
+def whole(place):
+    """Whether the window has the shape of 13 rows of hands and one row of positions."""
+    return abs((place[3] - place[1]) - (place[2] - place[0]) * 14 / 13) < 20
+
+
 def open_app():
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
 
@@ -94,8 +99,7 @@ wait("Home screen", home_screen)
 time.sleep(2)
 tap(wait("+ button over the home screen", button))
 before = wait("Open chart", chart)
-width, height = before[2] - before[0], before[3] - before[1]
-assert abs(height - width * 14 / 13) < 20, f"The chart is cut off: {width} x {height}"
+assert whole(before), f"The chart is cut off: {before}"
 time.sleep(1)
 shot("2-open")
 
@@ -110,7 +114,7 @@ adb("shell", "cmd", "window", "user-rotation", "lock", "1")
 
 def fits_landscape():
     place = chart()
-    return place and place[2] > 1080 and place[0] >= 0 and place[1] >= 0 and place[3] <= 1080 and place
+    return place and place[2] > 1080 and place[0] >= 0 and place[1] >= 0 and place[3] <= 1080 and whole(place) and place
 
 
 turned = wait("Chart in landscape", fits_landscape)

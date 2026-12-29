@@ -40,6 +40,9 @@ data class Release(
     }
 }
 
+/** A problem whose message can be shown as it is. */
+class UpdateException(message: String) : IOException(message)
+
 sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
@@ -69,7 +72,7 @@ class Updater(
                 }
             }
             if (!release.apkUrl.startsWith("$releasesUrl/download/")) {
-                throw IOException("The update points to an unexpected address.")
+                throw UpdateException("The update points to an unexpected address.")
             }
             UpdateState.Ready(release, isNewer = release.versionCode > installedVersion)
         }
@@ -117,7 +120,7 @@ class Updater(
         }
         if (sha256(apk) != release.sha256) {
             apk.delete()
-            throw IOException("The download is damaged. Try again.")
+            throw UpdateException("The download is damaged. Try again.")
         }
         apk
     }
@@ -138,10 +141,12 @@ class Updater(
         throw e
     } catch (e: FileNotFoundException) {
         UpdateState.Failed("No published build was found.")
+    } catch (e: UpdateException) {
+        UpdateState.Failed(e.message!!)
     } catch (e: JSONException) {
         UpdateState.Failed("The update information could not be read.")
     } catch (e: IOException) {
-        UpdateState.Failed(e.message?.takeIf { it.endsWith(".") } ?: "Could not reach GitHub. Check your connection.")
+        UpdateState.Failed("The update failed. Check your connection and try again.\n${e.javaClass.simpleName}: ${e.message}")
     }
 
     private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {

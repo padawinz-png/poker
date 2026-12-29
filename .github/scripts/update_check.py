@@ -48,7 +48,8 @@ def wait(pattern, seconds=90):
             return place
         time.sleep(1)
     shot("failed")
-    print("On screen:", [node.get("text") or node.get("content-desc") for node in nodes()], flush=True)
+    seen = [node.get("text") or node.get("content-desc") for node in nodes()]
+    print("On screen:", [text for text in seen if text], flush=True)
     sys.exit(f"Did not see {pattern!r}")
 
 
@@ -84,6 +85,15 @@ if target is None:
     print("::notice::Nothing is published yet, so the update itself was not tested.")
     sys.exit()
 
+# The emulator's network can still be starting, so retry like a person would.
+for attempt in range(4):
+    wait("(?s)Update available: .*|The update failed.*")
+    failure = next((n.get("text") for n in nodes() if n.get("text", "").startswith("The update failed")), None)
+    if not failure:
+        break
+    print(f"Check {attempt + 1}: {failure}", flush=True)
+    time.sleep(5)
+    tap("Check for updates")
 wait("Update available: .*")
 shot("2-update-available")
 tap("Update now")

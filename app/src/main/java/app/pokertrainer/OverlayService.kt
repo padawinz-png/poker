@@ -73,8 +73,7 @@ class OverlayService : Service(), SavedStateRegistryOwner {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // The screen turned: the old place may be off screen now.
-        chart?.run { placed = false; place() }
+        chart?.place()
         button?.place()
     }
 
@@ -90,9 +89,7 @@ class OverlayService : Service(), SavedStateRegistryOwner {
         windows = context.getSystemService(WindowManager::class.java)
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
 
-        val chart = FloatingWindow(context, "Hand chart") { screen, view ->
-            Point((screen.x - view.width) / 2, (screen.y - view.height) / 2)
-        }
+        val chart = FloatingWindow(context, "Hand chart", across = 0.5f, down = 0.5f)
         val settings = (application as PokerApplication).settings
         chart.addView(ComposeView(context).apply {
             setContent {
@@ -104,7 +101,7 @@ class OverlayService : Service(), SavedStateRegistryOwner {
         chart.visibility = View.GONE
 
         // Added last, so the button stays on top of the chart.
-        val button = FloatingWindow(context, "Hand chart button") { screen, view -> Point(screen.x - view.width, screen.y * 15 / 100) }
+        val button = FloatingWindow(context, "Hand chart button", across = 1f, down = 0.15f)
         val density = resources.displayMetrics.density
         val icon = ImageView(context).apply {
             setBackgroundResource(R.drawable.overlay_button)
@@ -151,12 +148,16 @@ class OverlayService : Service(), SavedStateRegistryOwner {
         )
     }
 
-    /** A window that follows the finger. [start] gives its first position. */
+    /**
+     * A window that follows the finger. [across] and [down] say where it is, from 0 to 1, so that it
+     * keeps its place when the screen turns or the window changes size.
+     */
     @SuppressLint("ViewConstructor")
     private inner class FloatingWindow(
         context: Context,
         name: String,
-        private val start: (screen: Point, view: View) -> Point,
+        private var across: Float,
+        private var down: Float,
     ) : FrameLayout(context) {
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -169,7 +170,6 @@ class OverlayService : Service(), SavedStateRegistryOwner {
             gravity = Gravity.TOP or Gravity.LEFT
             if (Build.VERSION.SDK_INT >= 30) isFitInsetsIgnoringVisibility = true
         }
-        var placed = false
 
         private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
         private var downX = 0f
@@ -184,21 +184,33 @@ class OverlayService : Service(), SavedStateRegistryOwner {
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> post { place() } }
         }
 
-        /** Moves the window to its first position, or keeps it on screen once it has one. */
+        // Android tries wrapped windows at 320 dp wide first, which would cut off the chart.
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
+                MeasureSpec.makeMeasureSpec(screenSize().x, MeasureSpec.AT_MOST)
+            } else {
+                widthMeasureSpec
+            }
+            super.onMeasure(width, heightMeasureSpec)
+        }
+
         fun place() {
             if (!isAttachedToWindow || width == 0) return
             val screen = screenSize()
-            val target = if (placed) Point(params.x, params.y) else start(screen, this)
-            placed = true
-            moveTo(target.x, target.y, screen)
+            moveTo((across * (screen.x - width)).roundToInt(), (down * (screen.y - height)).roundToInt())
         }
 
-        private fun moveTo(x: Int, y: Int, screen: Point = screenSize()) {
-            val newX = x.coerceIn(0, maxOf(0, screen.x - width))
-            val newY = y.coerceIn(0, maxOf(0, screen.y - height))
-            if (newX == params.x && newY == params.y) return
-            params.x = newX
-            params.y = newY
+        private fun dragTo(x: Int, y: Int) {
+            val screen = screenSize()
+            across = (x.toFloat() / maxOf(1, screen.x - width)).coerceIn(0f, 1f)
+            down = (y.toFloat() / maxOf(1, screen.y - height)).coerceIn(0f, 1f)
+            place()
+        }
+
+        private fun moveTo(x: Int, y: Int) {
+            if (x == params.x && y == params.y) return
+            params.x = x
+            params.y = y
             windows.updateViewLayout(this, params)
         }
 
@@ -219,7 +231,7 @@ class OverlayService : Service(), SavedStateRegistryOwner {
                     val dx = event.rawX - downX
                     val dy = event.rawY - downY
                     if (hypot(dx, dy) > touchSlop) dragging = true
-                    if (dragging) moveTo(startX + dx.roundToInt(), startY + dy.roundToInt())
+                    if (dragging) dragTo(startX + dx.roundToInt(), startY + dy.roundToInt())
                 }
                 MotionEvent.ACTION_UP -> if (!dragging) performClick()
             }

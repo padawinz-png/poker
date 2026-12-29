@@ -90,7 +90,7 @@ class OverlayService : Service(), SavedStateRegistryOwner {
         windows = context.getSystemService(WindowManager::class.java)
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
 
-        val chart = FloatingWindow(context) { screen, view ->
+        val chart = FloatingWindow(context, "Hand chart") { screen, view ->
             Point((screen.x - view.width) / 2, (screen.y - view.height) / 2)
         }
         val settings = (application as PokerApplication).settings
@@ -104,7 +104,7 @@ class OverlayService : Service(), SavedStateRegistryOwner {
         chart.visibility = View.GONE
 
         // Added last, so the button stays on top of the chart.
-        val button = FloatingWindow(context) { screen, view -> Point(screen.x - view.width, screen.y * 15 / 100) }
+        val button = FloatingWindow(context, "Hand chart button") { screen, view -> Point(screen.x - view.width, screen.y * 15 / 100) }
         val density = resources.displayMetrics.density
         val icon = ImageView(context).apply {
             setBackgroundResource(R.drawable.overlay_button)
@@ -155,6 +155,7 @@ class OverlayService : Service(), SavedStateRegistryOwner {
     @SuppressLint("ViewConstructor")
     private inner class FloatingWindow(
         context: Context,
+        name: String,
         private val start: (screen: Point, view: View) -> Point,
     ) : FrameLayout(context) {
         val params = WindowManager.LayoutParams(
@@ -164,6 +165,7 @@ class OverlayService : Service(), SavedStateRegistryOwner {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
+            title = name
             gravity = Gravity.TOP or Gravity.LEFT
             if (Build.VERSION.SDK_INT >= 30) isFitInsetsIgnoringVisibility = true
         }

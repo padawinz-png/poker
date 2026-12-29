@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
@@ -13,8 +14,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -90,22 +89,59 @@ class ScreensTest {
     private fun open(tab: String) = compose.onNode(hasText(tab) and isSelectable()
         and hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))).performClick()
 
-    @Test fun `shows ranges by seat, against a raise and for all-ins`() {
+    private fun tapSeat(number: Int) =
+        compose.onNodeWithContentDescription("Seat $number,", substring = true).performScrollTo().performClick()
+
+    @Test fun `shows ranges for the seat at the table`() {
         open("Ranges")
+        compose.onNodeWithText("You are BTN").assertIsDisplayed()
+        save("ranges-table")
+        tapSeat(4)
+        compose.onNodeWithContentDescription("Seat 4, UTG, you").assertExists()
         compose.onNodeWithContentDescription("K9s, fold").assertExists()
-        compose.onNodeWithText("SB").performClick()
+        tapSeat(2)
         compose.onNodeWithContentDescription("54s, limp").assertExists()
         save("ranges-small-blind")
-        compose.onNodeWithText("Facing a raise").performClick()
-        compose.onNodeWithText("You are BB. BTN raises to 2.5 big blinds and everyone else folds.").assertIsDisplayed()
+        compose.onNodeWithText("Dealer").performClick()
+        tapSeat(6)
+        compose.onNodeWithContentDescription("Seat 2, BB, you").assertExists()
+        compose.onNodeWithText("Show facing a raise").performClick()
+        compose.onNodeWithText("You are BB. BTN raises to 2.5 big blinds and everyone else folds.").assertExists()
+        compose.onNodeWithContentDescription("Seat 6, BTN, dealer button, raised").assertExists()
         save("ranges-facing-raise")
-        compose.onAllNodesWithText("MP").onFirst().performClick()
-        compose.onNodeWithText("You are MP. UTG raises to 2 big blinds and everyone else folds.").assertIsDisplayed()
         compose.onNodeWithText("All-in").performClick()
+        compose.onNodeWithContentDescription("AA, call").assertExists()
+        compose.onNodeWithText("My seat").performClick()
+        tapSeat(6)
         compose.onNodeWithContentDescription("AA, all-in").assertExists()
         save("ranges-all-in")
-        compose.onNodeWithText("Call an all-in from BB").performClick()
-        compose.onNodeWithContentDescription("AA, call").assertExists()
+    }
+
+    @Test fun `next round moves the button and seats can be changed`() {
+        open("Ranges")
+        listOf("CO", "MP", "UTG", "BB", "SB", "BTN").forEach {
+            compose.onNodeWithText("Next round").performClick()
+            compose.onNodeWithText("You are $it").assertIsDisplayed()
+        }
+        repeat(3) { compose.onNodeWithContentDescription("More seats").performClick() }
+        compose.onNodeWithText("9 seats").assertExists()
+        compose.onNodeWithContentDescription("More seats").assertIsNotEnabled()
+        tapSeat(5)
+        compose.onNodeWithText("The chart is made for 6 players.", substring = true).assertExists()
+        save("ranges-table-9")
+        assertEquals(PokerTable(9, 4, 0), DebugSettings(app).current.table)
+        repeat(7) { compose.onNodeWithContentDescription("Fewer seats").performClick() }
+        assertEquals(PokerTable(2, 1, 0), DebugSettings(app).current.table)
+        compose.onNodeWithText("You are BB").assertExists()
+        save("ranges-table-2")
+    }
+
+    @Test @Config(qualifiers = "w320dp-h480dp-xhdpi")
+    fun `table fits a small phone`() {
+        app.settings.update { copy(table = PokerTable(9, 0, 5)) }
+        open("Ranges")
+        save("ranges-table-small")
+        (1..9).forEach { compose.onNodeWithContentDescription("Seat $it,", substring = true).performScrollTo().assertIsDisplayed() }
     }
 
     @Test fun `quiz marks answers and keeps score`() {

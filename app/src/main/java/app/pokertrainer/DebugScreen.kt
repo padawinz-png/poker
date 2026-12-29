@@ -95,6 +95,14 @@ fun DebugScreen(app: PokerApplication, onBack: () -> Unit) {
             }
 
             HorizontalDivider()
+            Heading("Poker table")
+            val seats = PokerTable.SEATS
+            Scale(
+                "Seats at the table", "${settings.table.seats}", settings.table.seats.toFloat(),
+                seats.first.toFloat()..seats.last.toFloat(), seats.count() - 2,
+            ) { change { copy(table = table.resize(it.roundToInt())) } }
+
+            HorizontalDivider()
             Heading("Display")
             Choice("Theme", ThemeMode.entries, settings.theme, { it.label }) { change { copy(theme = it) } }
             Choice("Rotation", Rotation.entries, settings.rotation, { it.label }) { change { copy(rotation = it) } }

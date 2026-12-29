@@ -96,10 +96,13 @@ object FirstIn {
         val options = if (seat == Position.SB) listOf(Play.RAISE, Play.LIMP, Play.FOLD) else listOf(Play.RAISE, Play.FOLD)
         Spot(
             SpotKind.FIRST_IN, "first:${seat.label}", seat.label,
-            if (seat == Position.UTG) "You are UTG and act first." else "You are ${seat.label}. Everyone before you folds.",
+            situation(seat.label, first = seat == Position.UTG),
             options, Spot.pure(plays),
         )
     }
+
+    fun situation(seat: String, first: Boolean) =
+        if (first) "You are $seat and act first." else "You are $seat. Everyone before you folds."
 
     fun spot(seat: Position) = spots[seat.ordinal]
 }
@@ -116,7 +119,7 @@ object VsRaise {
         VsRaise::class.java.getResourceAsStream("/facing_raise.txt")!!.bufferedReader().readLines()
             .filterNot { it.startsWith("#") }
             .map { line ->
-                val (hero, raiser, size, raises, calls) = line.split(" ")
+                val (hero, raiser, _, raises, calls) = line.split(" ")
                 val mixes = raises.indices.map { i ->
                     val raise = raises[i].digitToInt(13) / 12.0
                     val call = calls[i].digitToInt(13) / 12.0
@@ -124,11 +127,18 @@ object VsRaise {
                 }
                 Spot(
                     SpotKind.VS_RAISE, key(hero, raiser), hero,
-                    "You are $hero. $raiser raises to $size big blinds and everyone else folds.",
+                    situation(hero, raiser, raiser),
                     listOf(Play.RAISE, Play.CALL, Play.FOLD), mixes,
                 )
             }
     }
+
+    /** [chartSeat] is the raiser's seat on the chart, which can differ from its [raiser] name at a big table. */
+    fun situation(hero: String, raiser: String, chartSeat: String) =
+        "You are $hero. $raiser raises to ${RAISE_SIZES[chartSeat]} big blinds and everyone else folds."
+
+    // As in facing_raise.txt.
+    private val RAISE_SIZES = mapOf("UTG" to "2", "MP" to "2", "CO" to "2.5", "BTN" to "2.5", "SB" to "3")
 
     private fun key(hero: String, raiser: String) = "raise:$hero:$raiser"
 
@@ -143,6 +153,9 @@ object PushFold {
     val stacks = 3..15
     val seats = listOf("UTG", "UTG1", "UTG2", "LJ", "HJ", "CO", "BTN", "SB")
 
+    /** The seat with this many players behind it. Only they matter, so this holds for smaller tables too. */
+    fun seat(playersBehind: Int) = seats[seats.size - playersBehind]
+
     private val lines: Map<Pair<Int, String>, List<String>> by lazy {
         PushFold::class.java.getResourceAsStream("/push_fold.txt")!!.bufferedReader().readLines()
             .filterNot { it.startsWith("#") }
@@ -152,16 +165,18 @@ object PushFold {
 
     fun push(stack: Int, seat: String) = Spot(
         SpotKind.ALL_IN, "push:$stack:$seat", seat,
-        if (seat == "UTG") "Tournament, $stack big blinds each. You are UTG and act first."
-        else "Tournament, $stack big blinds each. You are $seat. Everyone before you folds.",
+        "Tournament, $stack big blinds each. ${FirstIn.situation(seat, first = seat == "UTG")}",
         listOf(Play.ALL_IN, Play.FOLD), plays(stack, seat, 0, Play.ALL_IN),
     )
 
     fun call(stack: Int, pusher: String) = Spot(
         SpotKind.ALL_IN, "call:$stack:$pusher", VsRaise.BIG_BLIND,
-        "Tournament, $stack big blinds each. You are BB. $pusher goes all-in and everyone else folds.",
+        callSituation(stack, pusher),
         listOf(Play.CALL, Play.FOLD), plays(stack, pusher, 1, Play.CALL),
     )
+
+    fun callSituation(stack: Int, pusher: String) =
+        "Tournament, $stack big blinds each. You are BB. $pusher goes all-in and everyone else folds."
 
     private fun plays(stack: Int, seat: String, column: Int, play: Play) =
         Spot.pure(lines.getValue(stack to seat)[column].map { if (it == '1') play else Play.FOLD })

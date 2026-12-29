@@ -52,54 +52,80 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
+/** The ranges for the player's position at a table they set up. Positions are numbers, see [PokerTable]. */
 @Composable
-fun RangesScreen(settings: Settings) = TrainingPage("Ranges") {
+fun RangesScreen(saved: DebugSettings) = TrainingPage("Ranges") {
+    val settings = saved.current
+    val table = settings.table
+    val me = table.myPosition
     var kind by rememberSaveable { mutableStateOf(SpotKind.FIRST_IN) }
-    var seat by rememberSaveable { mutableStateOf(Position.UTG) }
-    var hero by rememberSaveable { mutableStateOf(VsRaise.BIG_BLIND) }
-    var raiser by rememberSaveable { mutableStateOf(Position.BTN) }
+    var lastRaiser by rememberSaveable { mutableIntStateOf(2) }
     var stack by rememberSaveable { mutableIntStateOf(10) }
-    var pusher by rememberSaveable { mutableStateOf("BTN") }
-    var calling by rememberSaveable { mutableStateOf(false) }
+
+    val before = (table.seats - 1 downTo me + 1).toList()
+    val answersBet = kind == SpotKind.VS_RAISE || kind == SpotKind.ALL_IN && me == 0
+    val raiser = if (!answersBet) null else lastRaiser.takeIf { it in before } ?: before.lastOrNull()
 
     Chips(null, SpotKind.entries, kind, { it.label }) { kind = it }
-    val spot = when (kind) {
-        SpotKind.FIRST_IN -> {
-            Chips("Your seat", Position.entries, seat, { it.label }) { seat = it }
-            FirstIn.spot(seat)
+    TableView(table, raiser) { new -> saved.update { copy(table = new) } }
+    if (raiser != null) {
+        Chips(if (kind == SpotKind.ALL_IN) "Who went all-in" else "Who raised", before, raiser, table::name) { lastRaiser = it }
+    }
+    if (kind == SpotKind.ALL_IN) {
+        Text("Stack: $stack big blinds")
+        Slider(
+            stack.toFloat(), { stack = it.roundToInt() }, Modifier.semantics { contentDescription = "Stack in big blinds" },
+            valueRange = PushFold.stacks.first.toFloat()..PushFold.stacks.last.toFloat(), steps = PushFold.stacks.count() - 2,
+        )
+    }
+
+    val name = table.name(me)
+    val first = me == table.seats - 1
+    when {
+        kind == SpotKind.FIRST_IN && me == 0 -> {
+            Text("You are BB, so you act last. If everyone folds, you win the blinds.")
+            OutlinedButton({ kind = SpotKind.VS_RAISE }) { Text("Show facing a raise") }
         }
-        SpotKind.VS_RAISE -> {
-            Chips("Your seat", VsRaise.heroes, hero, { it }) {
-                hero = it
-                if (raiser !in VsRaise.raisers(it)) raiser = VsRaise.raisers(it).last()
-            }
-            Chips("Who raised", VsRaise.raisers(hero), raiser, { it.label }) { raiser = it }
-            VsRaise.spot(hero, raiser)
-        }
-        SpotKind.ALL_IN -> {
-            Chips(null, listOf(false, true), calling, { if (it) "Call an all-in from BB" else "Go all-in" }) { calling = it }
-            Chips(if (calling) "Who went all-in" else "Your seat", PushFold.seats, pusher, { it }) { pusher = it }
-            Text("Stack: $stack big blinds")
-            Slider(
-                stack.toFloat(), { stack = it.roundToInt() }, Modifier.semantics { contentDescription = "Stack in big blinds" },
-                valueRange = PushFold.stacks.first.toFloat()..PushFold.stacks.last.toFloat(), steps = PushFold.stacks.count() - 2,
+        kind == SpotKind.FIRST_IN -> {
+            Text(FirstIn.situation(name, first))
+            SpotChart(FirstIn.spot(chartSeat(me)), settings)
+            Note(
+                if (me == 1) "Same hands as the Table tab. Limp means you only match the big blind. The split between raise and limp is simplified."
+                else "Same hands as the Table tab.",
             )
-            if (calling) PushFold.call(stack, pusher) else PushFold.push(stack, pusher)
+            if (me > 5) Note("The chart is made for 6 players. This early at a bigger table, play fewer hands.")
+        }
+        kind == SpotKind.VS_RAISE && raiser == null -> {
+            Text("You are $name and act first, so nobody can raise before you.")
+            OutlinedButton({ kind = SpotKind.FIRST_IN }) { Text("Show first to act") }
+        }
+        kind == SpotKind.VS_RAISE -> {
+            val from = chartSeat(raiser!!)
+            // At a bigger table two early seats can share a chart seat, so the player moves up behind the raiser.
+            val hero = if (me == 0) VsRaise.BIG_BLIND else chartSeat(minOf(me, 4)).label
+            Text(VsRaise.situation(name, table.name(raiser), from.label))
+            SpotChart(VsRaise.spot(hero, from), settings)
+            Note(
+                "Cash game with 6 players and 100 big blinds each. Raise here means raise again. Two colors in one square: play it both ways. " +
+                    "Ranges: Leakproof 6max-100bb-norake 1.0.0, CC BY 4.0, changed to fit this app.",
+            )
+            if (raiser > 5) Note("The chart is made for 6 players. Against a raise this early at a bigger table, play fewer hands.")
+        }
+        else -> {
+            if (me == 0) {
+                Text(PushFold.callSituation(stack, table.name(raiser!!)))
+                SpotChart(PushFold.call(stack, PushFold.seat(raiser)), settings)
+            } else {
+                Text("Tournament, $stack big blinds each. ${FirstIn.situation(name, first)}")
+                SpotChart(PushFold.push(stack, PushFold.seat(me)), settings)
+            }
+            Note("Calculated for a tournament with a big blind ante. Near the prize money, call with fewer hands.")
         }
     }
-    Text(spot.situation)
-    SpotChart(spot, settings)
-    Note(
-        when (kind) {
-            SpotKind.FIRST_IN ->
-                if (seat == Position.SB) "Same hands as the Table tab. Limp means you only match the big blind. The split between raise and limp is simplified."
-                else "Same hands as the Table tab."
-            SpotKind.VS_RAISE -> "Cash game with 6 players and 100 big blinds each. Raise here means raise again. Two colors in one square: play it both ways. " +
-                "Ranges: Leakproof 6max-100bb-norake 1.0.0, CC BY 4.0, changed to fit this app."
-            SpotKind.ALL_IN -> "Calculated for 9 players with a big blind ante. Near the prize money, call with fewer hands."
-        },
-    )
 }
+
+/** The seat on the charts for 6 players with this many players behind it. */
+private fun chartSeat(position: Int) = Position.entries[5 - position.coerceIn(1, 5)]
 
 @Composable
 fun QuizScreen(app: PokerApplication) = TrainingPage("Quiz") {

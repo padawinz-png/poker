@@ -23,6 +23,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -45,6 +46,7 @@ fun ChartScreen(settings: Settings, updateAvailable: Boolean, onOpenDebug: () ->
             TopAppBar(
                 title = { Text("Starting hands") },
                 actions = {
+                    OverlayButton()
                     IconButton(onClick = onOpenDebug) {
                         BadgedBox(badge = { if (updateAvailable) Badge() }) {
                             Icon(
@@ -67,16 +69,29 @@ fun ChartScreen(settings: Settings, updateAvailable: Boolean, onOpenDebug: () ->
                 val side = min(maxWidth, maxHeight - legendSpace) * settings.chartScale
                 Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                     Chart(side, settings)
-                    if (settings.showLegend) Row { Legend(settings.gridWidth.dp) }
+                    if (settings.showLegend) Row { Legend(settings.gridWidth.dp, LegendWidth, LegendHeight) }
                 }
             } else {
                 val legendSpace = if (settings.showLegend) LegendWidth + gap else 0.dp
                 val side = min(maxHeight, maxWidth - legendSpace) * settings.chartScale
                 Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Bottom) {
                     Chart(side, settings)
-                    if (settings.showLegend) Column { Legend(settings.gridWidth.dp) }
+                    if (settings.showLegend) Column { Legend(settings.gridWidth.dp, LegendWidth, LegendHeight) }
                 }
             }
+        }
+    }
+}
+
+/** The chart with its legend right below it, as large as fits in [maxWidth] by [maxHeight]. */
+@Composable
+fun FloatingChart(settings: Settings, maxWidth: Dp, maxHeight: Dp) {
+    val rows = if (settings.showLegend) HANDS_PER_SIDE + 1 else HANDS_PER_SIDE
+    val side = min(maxWidth, maxHeight * HANDS_PER_SIDE / rows) * settings.overlayScale
+    Column(Modifier.alpha(settings.overlayOpacity)) {
+        Chart(side, settings)
+        if (settings.showLegend) {
+            Row { Legend(settings.gridWidth.dp, side / Position.entries.size, side / HANDS_PER_SIDE) }
         }
     }
 }
@@ -113,13 +128,13 @@ private val LegendWidth = 60.dp
 private val LegendHeight = 44.dp
 
 @Composable
-private fun Legend(gridWidth: Dp) {
-    val fontSize = with(LocalDensity.current) { 15.dp.toSp() }
+private fun Legend(gridWidth: Dp, width: Dp, height: Dp) {
+    val fontSize = with(LocalDensity.current) { (height * 0.34f).toSp() }
     Position.entries.forEach { position ->
         Box(
             Modifier
-                .width(LegendWidth)
-                .height(LegendHeight)
+                .width(width)
+                .height(height)
                 .background(position.color)
                 .border(gridWidth, Color.Black),
             contentAlignment = Alignment.Center,

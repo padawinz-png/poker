@@ -20,6 +20,8 @@ data class Settings(
     val rotation: Rotation = Rotation.AUTO,
     val keepScreenOn: Boolean = false,
     val checkOnStart: Boolean = true,
+    val overlayScale: Float = 0.9f,
+    val overlayOpacity: Float = 1f,
 )
 
 /** The debug menu's settings, saved on the device. */
@@ -42,6 +44,8 @@ class DebugSettings(context: Context) {
                 putString("rotation", rotation.name)
                 putBoolean("keepScreenOn", keepScreenOn)
                 putBoolean("checkOnStart", checkOnStart)
+                putFloat("overlayScale", overlayScale)
+                putFloat("overlayOpacity", overlayOpacity)
             }
         }
     }
@@ -59,6 +63,8 @@ class DebugSettings(context: Context) {
             rotation = prefs.getString("rotation", null).let { saved -> Rotation.entries.find { it.name == saved } } ?: rotation,
             keepScreenOn = prefs.getBoolean("keepScreenOn", keepScreenOn),
             checkOnStart = prefs.getBoolean("checkOnStart", checkOnStart),
+            overlayScale = prefs.getFloat("overlayScale", overlayScale),
+            overlayOpacity = prefs.getFloat("overlayOpacity", overlayOpacity),
         )
     }
 }
